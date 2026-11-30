@@ -3,13 +3,18 @@
 Read, edit and write World of Warcraft client database files (`.dbc` and `.db2`) in TypeScript,
 with table layouts from [WoWDBDefs](https://github.com/wowdev/WoWDBDefs).
 
-- WDBC (every `.dbc` up to 3.3.5a, and the `.dbc` files of later clients) and WDB2 (Cataclysm
-  and Mists of Pandaria `.db2`), read and write.
-- Schema driven: layouts come from WoWDBDefs `.dbd` files. Bundled, ready-made layouts for
-  1.12.1, 2.4.3, 3.3.5a and 4.3.4, and any `.dbd` text can be loaded at run time, so custom
-  server tables and columns work too.
-- Lossless: an unchanged file is written back byte for byte, row order is kept, and edits only
-  touch the bytes they change. Checked against every DBC file of the 3.3.5a client.
+- Every client format, read and write: WDBC (every `.dbc`), WDB2 (Cataclysm to Warlords
+  `.db2`), WDB3 to WDB6 (Legion) and WDC1 to WDC5 (Battle for Azeroth to today, and modern
+  Classic). Sparse tables, copy tables, ID lists, relationship maps, compressed columns and
+  encrypted sections included.
+- Schema driven: layouts come from WoWDBDefs `.dbd` files. Bundled, ready-made layouts for one
+  build of every expansion and of modern Classic, found by build or by the layout hash of a
+  DB2 file, and any `.dbd` text can be loaded at run time, so custom server tables and columns
+  work too.
+- Lossless: an unchanged file is written back byte for byte. WDBC and WDB2 keep the row order and
+  edits only touch the bytes they change; checked against every DBC file of the 3.3.5a and 4.3.4
+  clients. WDB3 and later files are re-encoded after an edit with every value kept (see
+  [Writing WDB3 and later files](#writing-wdb3-and-later-files)).
 - Pure TypeScript with a synchronous `Uint8Array` API. No DOM or Node built-ins, so the same
   code runs in Node 20+, browsers, workers and Electron. No dependencies.
 - Ships ESM, CommonJS and type declarations.
@@ -52,6 +57,27 @@ const out = table.toBytes(); // Uint8Array, same format as the input
 `findSchema(definitions, 'DBFilesClient\\spell.dbc')` finds a table by file name, ignoring case,
 folders and the extension.
 
+### Open a modern DB2 file
+
+WDB5 and later files carry the layout hash of their table, so the layout can be picked from a
+definitions module without knowing the table name:
+
+```ts
+import { openDbc } from '@helias32/dbc-ts';
+import { definitions } from '@helias32/dbc-ts/definitions/11.2.7.65299';
+
+const table = openDbc(bytes, { definitions }); // by layout hash, or add `fileName`
+table.format; // 'WDC5'
+table.db2.layoutHash; // 8 hex digits, as WoWDBDefs writes them
+table.findRowById(133);
+table.setValue(row, 'Name_lang', 'Fireball');
+const out = table.toBytes(); // WDC5 again
+```
+
+`findSchemaByLayoutHash(definitions, hash)` does the lookup alone. A file whose build is not
+bundled opens with `schemaFromDbd(dbdText, build, { layoutHash })` and its `.dbd` file from
+WoWDBDefs.
+
 ### Load your own definitions
 
 Servers often add tables or columns. Load a `.dbd` file (WoWDBDefs format) and resolve it for a
@@ -67,8 +93,11 @@ const table = openDbc(bytes, { schema });
 `parseDbd(text)` and `findDbdVersion(dbd, build)` give access to the parsed file and its version
 blocks. A `TableSchema` is plain data, so it can also be written by hand or stored as JSON.
 
-Without a schema, a table whose records are all 4-byte fields opens with one `uint32` column per
-field (`field_0`, `field_1`, …), so unknown tables can still be viewed and edited.
+Without a schema, a WDBC or WDB2 table whose records are all 4-byte fields opens with one `uint32`
+column per field (`field_0`, `field_1`, …), so unknown tables can still be viewed and edited. A
+WDB5 or later table opens with one unsigned column per field, sized and shaped as the file
+describes it, plus `ID` and `RelationID` columns when the file has an ID list or relationship
+map; strings then show as numbers. Sparse tables (inline strings) need a schema.
 
 ### Node and the browser
 
@@ -93,6 +122,9 @@ const url = URL.createObjectURL(new Blob([table.toBytes()]));
 | `string`                                         | `string`                                                    |
 | `locstring`, 1.x to 3.x                          | `{ values: string[], flags: number }`                       |
 | `locstring`, 4.x and later                       | `string`                                                    |
+
+In WDB3 and later files the ID and the relation column can live outside the records (the ID list
+and the relationship map; `nonInline` columns). They are ordinary columns of the table.
 
 Array columns hold an array of `arraySize` values. Signed or unsigned comes from the schema, as
 the files do not store it.
@@ -123,28 +155,93 @@ nothing changed, and rebuilt from the ID column after an edit.
 
 ## Formats
 
-| Format       | Files                                              | Read               | Write |
-| ------------ | -------------------------------------------------- | ------------------ | ----- |
-| WDBC         | `.dbc`, 0.5.3 to 3.3.5a, and some `.dbc` until 6.x | yes                | yes   |
-| WDB2         | `.db2`, 4.x to 6.x                                 | yes                | yes   |
-| WDB3 to WDB6 | Legion `.db2`                                      | no                 | no    |
-| WDC1 to WDC5 | `.db2` from 7.3.5 on, and modern Classic           | planned, read only | no    |
+| Format     | Files                                                            | Read | Write |
+| ---------- | ---------------------------------------------------------------- | ---- | ----- |
+| WDBC       | `.dbc`, 0.5.3 to 3.3.5a, and some `.dbc` until 6.x               | yes  | yes   |
+| WDB2       | `.db2`, 4.x to 6.x                                               | yes  | yes   |
+| WDB3, WDB4 | `.db2` of the first Legion alpha builds                          | yes  | yes   |
+| WDB5, WDB6 | `.db2`, 7.0.3 to 7.3.2                                           | yes  | yes   |
+| WDC1       | `.db2`, 7.3.5                                                    | yes  | yes   |
+| WDC2, CLS1 | `.db2`, 8.0.1 and the first Classic 1.13 builds                  | yes  | yes   |
+| WDC3       | `.db2`, 8.1 to 10.0, and modern Classic (1.14 on, 2.5, 3.4, 4.4) | yes  | yes   |
+| WDC4, WDC5 | `.db2`, 10.1 and later, and the newest Classic clients           | yes  | yes   |
 
-Other formats throw an `UNSUPPORTED` error. WDB2 files with a copy table are not supported (none
-are known: WDB2 always writes it empty).
+The DB2 formats are ported from [DBCD](https://github.com/wowdev/DBCD) and were checked against
+it on the test tables: DBCD reads the files written here with the same values, and WDC files
+written by DBCD read back the same here. In WDC5 files the pallets of single values come before
+the pallet arrays, as DBCD reads them since a fix for 12.1.5 files; the wowdev.wiki page and
+other readers keep column order, so this is worth checking on real WDC5 files. WDB2 files with
+a copy table are not supported (none are known: WDB2 always writes it empty).
+
+`table.db2` holds the header of WDB3 and later files (`tableHash`, `layoutHash`, `flags`,
+`minId`, `maxId`, `locale`, `schemaString` of WDC5, …) and their `sections`.
+
+### Encrypted sections
+
+WDC3 and later files can encrypt sections with a TACT key. Extractors that do not have the key
+write zeros in their place. Such a section is skipped: its records are not in the table, and
+`table.db2` shows it:
+
+```ts
+table.db2.skippedRecords; // records of skipped sections, 0 when nothing is missing
+table.db2.sections; // [{ tactKeyLookup: 'FEDCBA9876543210', recordCount: 2, skipped: true, encryptedIds: [50, 51] }, …]
+```
+
+A section that was decrypted reads like any other (it keeps its `tactKeyLookup`). WDC4 and later
+list the IDs of encrypted records (`encryptedIds`).
+
+### Writing WDB3 and later files
+
+- `toBytes()` on an unchanged table returns the bytes it was opened from.
+- After an edit, or with `toBytes({ rebuild: true })`, the file is re-encoded in its own format,
+  keeping its layout: header fields, flags, field sizes, the compression of each column and the
+  sections. What depends on the values is rebuilt: bitpacked widths grow when a value no longer
+  fits, new pallet and common values are added (the original pallets keep their order), string
+  tables keep the original strings and get new ones appended, and the ID list, copy table, offset
+  map and relationship map are written from the rows.
+- Reading the result gives the same rows with the same values. The order is kept, except that a
+  new row joins the first section that is not encrypted, and rows stored through the copy table
+  are listed after the other rows of their section (as on every read).
+- Rows that came from the copy table stay copies while they equal their source; edited ones become
+  records of their own.
+- Skipped encrypted sections are written back zero-filled, with their header and ID range; WDC4+
+  encrypted ID lists are kept. When every section is encrypted, new rows go to a new section
+  (WDC3 and later; WDC2 throws `UNSUPPORTED`).
+- A value that does not fit a fixed-size field (a 2-byte WDB5 field, an uncompressed WDC field)
+  throws `BAD_VALUE` from `toBytes()`.
+- The bytes match the input when the file was laid out the same way: the test files are, and so
+  are the files DBCD writes, apart from padding. Blizzard's files may order or pad things
+  differently, so a re-encoded file can differ in bytes while holding the same values.
 
 ## Bundled definitions
 
 `@helias32/dbc-ts/definitions/<build>` exports `definitions` (table name to `TableSchema`),
 `build` and `source` (the WoWDBDefs commit). They are separate entry points, so an app only loads
-the builds it imports.
+the builds it imports. Schemas of WDB5 and later builds carry their `layoutHashes`.
 
-| Build       | Tables |
-| ----------- | ------ |
-| 1.12.1.5875 | 158    |
-| 2.4.3.8606  | 185    |
-| 3.3.5.12340 | 246    |
-| 4.3.4.15595 | 331    |
+| Build        | Client                    | Tables |
+| ------------ | ------------------------- | ------ |
+| 1.12.1.5875  | Vanilla                   | 158    |
+| 2.4.3.8606   | The Burning Crusade       | 185    |
+| 3.3.5.12340  | Wrath of the Lich King    | 246    |
+| 4.3.4.15595  | Cataclysm                 | 331    |
+| 5.4.8.18414  | Mists of Pandaria         | 409    |
+| 6.2.4.21742  | Warlords of Draenor       | 165    |
+| 7.3.5.26972  | Legion                    | 612    |
+| 8.3.7.35662  | Battle for Azeroth        | 716    |
+| 9.2.7.45745  | Shadowlands               | 830    |
+| 10.2.7.55664 | Dragonflight              | 987    |
+| 11.2.7.65299 | The War Within            | 1087   |
+| 12.1.7.71087 | Midnight                  | 1167   |
+| 1.15.8.67156 | Classic Era               | 848    |
+| 2.5.5.68575  | Burning Crusade Classic   | 944    |
+| 3.4.5.61934  | Wrath Classic             | 839    |
+| 4.4.2.60895  | Cataclysm Classic         | 815    |
+| 5.5.4.71089  | Mists of Pandaria Classic | 944    |
+
+Layouts of other builds can differ: for those, load the table's `.dbd` file with `schemaFromDbd`.
+WoWDBDefs covers 6.x only partly. The modules store the layouts in a compact text form
+(`packSchemas` / `unpackSchemas`) and expand them on import.
 
 They are generated by `npm run definitions` from a pinned WoWDBDefs commit (see
 [`definitions/README.md`](definitions/README.md)); other builds can be added to the script.
@@ -155,15 +252,17 @@ can differ from the names in AzerothCore or TrinityCore; fixes belong upstream i
 
 | Function                                                            | Description                                                       |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `openDbc(bytes, { schema? })`                                       | Opens a WDBC or WDB2 file as a `DbcTable`.                        |
-| `readDbcHeader(bytes)`                                              | Header only: format, record and field counts, sizes, WDB2 fields. |
+| `openDbc(bytes, { schema?, definitions?, fileName? })`              | Opens a DBC or DB2 file of any format as a `DbcTable`.            |
+| `readDbcHeader(bytes)`                                              | Header only: format, counts, sizes, WDB2 or DB2 fields.           |
 | `schemaFromDbd(dbd, build, { name?, layoutHash? })`                 | Layout of a table for a build, from `.dbd` text or a parsed file. |
 | `parseDbd(text)` / `findDbdVersion(dbd, build, layoutHash?)`        | Parse a `.dbd` file and pick its version block.                   |
 | `findSchema(schemas, fileName)`                                     | Finds a table by file name, ignoring case, folders and extension. |
+| `findSchemaByLayoutHash(schemas, hash)`                             | Finds the table of a WDB5+ layout hash.                           |
+| `packSchemas(schemas)` / `unpackSchemas(build, locales, packed)`    | The compact form the bundled definitions use.                     |
 | `parseBuild`, `compareBuilds`, `formatBuild`, `localeCountForBuild` | Build helpers.                                                    |
 
 `DbcTable` has `format`, `columns`, `schema`, `rowCount`, `fieldCount`, `recordSize`, `wdb2`,
-`idColumn`, `isModified`, and the methods `getColumn`, `getRow`, `getValue`, `setValue`,
+`db2`, `idColumn`, `isModified`, and the methods `getColumn`, `getRow`, `getValue`, `setValue`,
 `setRow`, `addRow`, `insertRow`, `deleteRow`, `findRowById` and `toBytes`.
 
 ### Errors
@@ -175,7 +274,7 @@ Every failure throws a `DbcError` with a `code`.
 | `BAD_MAGIC`       | Not a DBC or DB2 file.                                                 |
 | `TRUNCATED`       | The file ends before what its header declares.                         |
 | `BAD_HEADER`      | A header field holds an invalid value.                                 |
-| `UNSUPPORTED`     | A format or feature this library does not handle yet.                  |
+| `UNSUPPORTED`     | A feature this library does not handle, such as a WDB2 copy table.     |
 | `SCHEMA_MISMATCH` | The schema's field count or record size does not match the file.       |
 | `SCHEMA_REQUIRED` | The file cannot be opened without a schema.                            |
 | `NO_DEFINITION`   | The `.dbd` file has no layout for the build.                           |
@@ -192,14 +291,21 @@ npm run lint && npm run typecheck && npm run test:coverage && npm run build && n
 ```
 
 Tests need 100% coverage. Committed tests use synthetic data only: game client files are
-copyrighted and must never be committed. To test against a real 3.3.5a client, point
+copyrighted and must never be committed. The DB2 test files are built byte by byte in
+`test/samples.ts`, independently of the writer. To test against a real 3.3.5a client, point
 `DBC_TS_CLIENT_DBC` at a folder of `.dbc` files (for example the `dbc` folder of an AzerothCore
-server):
+server). For any other client, point `DBC_TS_CLIENT_DB2` at a folder of `.db2` and `.dbc` files
+and `DBC_TS_CLIENT_BUILD` at their build, which picks the bundled layouts by file name (WDB5+
+files find theirs by layout hash in every bundled build):
 
 ```sh
 DBC_TS_CLIENT_DBC=/path/to/dbc npm test
-npm run corpus -- --root /path/to/dbc --build 3.3.5.12340
+DBC_TS_CLIENT_DB2=/path/to/DBFilesClient DBC_TS_CLIENT_BUILD=11.2.7.65299 npm test
+npm run corpus -- --root /path/to/DBFilesClient --build 11.2.7.65299
 ```
+
+The corpus script prints how many files parse, come back byte for byte unchanged, keep their
+values when re-encoded and read back after edits.
 
 ## Credits
 
