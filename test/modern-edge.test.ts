@@ -601,7 +601,7 @@ describe('WDB6 common columns left out of the schema', () => {
     locales: 1,
     fields: [
       { name: 'ID', type: 'int32', isId: true },
-      { name: 'R', type: 'int32', isRelation: true, nonInline: true },
+      { name: 'R', type: 'int16', isRelation: true, nonInline: true },
     ],
   };
 
@@ -610,7 +610,7 @@ describe('WDB6 common columns left out of the schema', () => {
     const table = openDbc(bytes, { schema: withRelation });
     expect(table.columns.map((c) => [c.name, c.type])).toEqual([
       ['ID', 'int32'],
-      ['R', 'int32'],
+      ['R', 'int16'],
       ['field_2', 'float'],
       ['field_3', 'uint32'],
     ]);
@@ -624,12 +624,34 @@ describe('WDB6 common columns left out of the schema', () => {
     const table = openDbc(file({ flags: 2 }), { schema: withRelation });
     expect(table.columns.map((c) => [c.name, c.type])).toEqual([
       ['ID', 'int32'],
-      ['R', 'int32'],
+      ['R', 'int16'],
       ['field_1', 'uint32'],
       ['field_2', 'float'],
       ['field_3', 'uint32'],
     ]);
     expect(table.getRow(0)).toEqual({ ID: 1, R: 8, field_1: 5, field_2: 1.5, field_3: 9 });
+  });
+
+  it('rejects columns of another size than their common data', () => {
+    const wide: TableSchema = {
+      ...withRelation,
+      fields: withRelation.fields.map((f) => (f.name === 'R' ? { ...f, type: 'int32' } : f)),
+    };
+    expect(() => openDbc(file({ aligned: false }), { schema: wide })).toThrow(
+      /R takes 4 bytes, the common data stores 2/,
+    );
+    const narrow: TableSchema = {
+      locales: 1,
+      fields: [
+        { name: 'ID', type: 'int32', isId: true },
+        { name: 'A', type: 'uint32' },
+        { name: 'B', type: 'float' },
+        { name: 'C', type: 'uint8' },
+      ],
+    };
+    expect(() => openDbc(file({ aligned: true }), { schema: narrow })).toThrow(
+      code('SCHEMA_MISMATCH'),
+    );
   });
 
   it('adds raw columns when the file has no common data', () => {

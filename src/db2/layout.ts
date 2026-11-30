@@ -532,7 +532,7 @@ function readOldBody(c: Cursor, l: Db2Layout, commonDataSize: number): void {
 }
 
 // WDB6 common data type sizes when unaligned: string, short, byte, float, int.
-const WDB6_COMMON_BYTES = [4, 2, 1, 4, 4];
+export const WDB6_COMMON_BYTES = [4, 2, 1, 4, 4];
 
 function readWdb6Common(c: Cursor, l: Db2Layout, size: number): void {
   const start = c.pos;

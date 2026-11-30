@@ -15,6 +15,7 @@ import {
   PALLET,
   PALLET_ARRAY,
   SIGNED_IMMEDIATE,
+  WDB6_COMMON_BYTES,
   type Db2Layout,
   type SectionData,
 } from './layout.js';
@@ -288,6 +289,14 @@ function buildPlans(l: Db2Layout, schema: TableSchema, columns: CanonicalColumn[
       }
     } else if (i >= l.fieldCount) {
       plan.kind = 'wdb6common';
+      // The writer stores each value at the width of its common data type: another size would
+      // cut values. Aligned files pad values to 4 bytes, so 4-byte columns fit them too.
+      const t = l.commonTypes[i] ?? 4;
+      const width = WDB6_COMMON_BYTES[t] ?? 4;
+      const size = column.size * column.count;
+      if (size !== width && !(l.commonAligned && size === 4)) {
+        mismatch(schema, `${name} takes ${size} bytes, the common data stores ${width}`);
+      }
     } else if (meta && !wdc) {
       plan.bits = 32 - meta.bits;
       if (plan.bits <= 0 || plan.bits > 64 || plan.bits % 8 !== 0) {
