@@ -57,10 +57,12 @@ describe('schemaFromDbd', () => {
     expect(schema.fields[1]!.comment).toBe('English only here');
   });
 
-  it('drops non-inline columns and finds layouts by hash', () => {
+  it('keeps non-inline columns and finds layouts by hash', () => {
     const schema = schemaFromDbd(DBD, '7.3.5.25600', { layoutHash: '0badf00d' });
     expect(schema.locales).toBe(1);
+    expect(schema.layoutHashes).toEqual(['0BADF00D']);
     expect(schema.fields).toEqual([
+      { name: 'ID', type: 'int32', isId: true, nonInline: true },
       {
         name: 'MapID',
         type: 'int16',

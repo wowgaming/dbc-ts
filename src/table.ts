@@ -1,6 +1,22 @@
+import { parseLayout } from './db2/layout.js';
+import { decodeModern, rawModernSchema, type ModernTable, type RowInfo } from './db2/read.js';
+import { encodeModern } from './db2/write.js';
 import { DbcError } from './errors.js';
-import { readDbcHeader, type DbcFormat, type DbcHeader, type Wdb2Header } from './header.js';
-import { elementBytes, elementFieldCount, type TableSchema, type ValueType } from './schema.js';
+import {
+  readDbcHeader,
+  type Db2Header,
+  type DbcFormat,
+  type DbcHeader,
+  type Wdb2Header,
+} from './header.js';
+import {
+  elementBytes,
+  elementFieldCount,
+  findSchema,
+  findSchemaByLayoutHash,
+  type TableSchema,
+  type ValueType,
+} from './schema.js';
 import { encodeUtf8, StringPool } from './strings.js';
 
 /** A localized string with more than one locale: one value per locale plus the flags field. */
@@ -24,6 +40,8 @@ export interface Column {
   localized: boolean;
   isId: boolean;
   isRelation: boolean;
+  /** Stored outside the records: the ID list or the relationship map of a WDB3+ file. */
+  nonInline: boolean;
   foreignKey?: { table: string; column: string };
   verified: boolean;
   comment?: string;
@@ -35,19 +53,55 @@ export interface Column {
 
 export interface OpenOptions {
   /**
-   * Layout of the table. Without one, a table whose records are all 4-byte fields opens with one
-   * `uint32` column per field, named `field_0`, `field_1`, …
+   * Layout of the table. Without one (and without a match in `definitions`), a WDBC or WDB2
+   * table whose records are all 4-byte fields opens with one `uint32` column per field, named
+   * `field_0`, `field_1`, …; a WDB5 or later table with a column per field described by the file.
    */
   schema?: TableSchema;
+  /**
+   * A set of schemas, such as a bundled definitions module, to pick the layout from when
+   * `schema` is not given: by the layout hash of WDB5 and later files, else by `fileName`.
+   */
+  definitions?: Readonly<Record<string, TableSchema>>;
+  /** File name to look up in `definitions`, e.g. `DBFilesClient\\Spell.dbc`. */
+  fileName?: string;
+}
+
+/** A section of a WDC2 or later file (older formats have one). */
+export interface Db2Section {
+  /** TACT key lookup as 16 upper-case hex digits; `undefined` when not encrypted. */
+  tactKeyLookup: string | undefined;
+  /** Records declared in the section header. */
+  recordCount: number;
+  /**
+   * Encrypted with a key the extractor did not have, so the file holds zeros instead of its
+   * records: they are not in the table. `toBytes()` writes the section back zero-filled.
+   */
+  skipped: boolean;
+  /** WDC4+: IDs of the encrypted records, as listed in the file. */
+  encryptedIds: readonly number[] | undefined;
+}
+
+/** Header and structure of a WDB3 or later file. */
+export interface Db2Info extends Db2Header {
+  sparse: boolean;
+  sections: readonly Db2Section[];
+  /** Records of skipped sections: in the file but not in the table. */
+  skippedRecords: number;
 }
 
 export interface WriteOptions {
   /**
    * `preserve` (default) keeps the original string block and appends new strings, so unchanged
    * records keep their bytes. `compact` writes a new block holding only the strings in use, each
-   * once.
+   * once. WDB3 and later files always get new string tables when they are re-encoded.
    */
   strings?: 'preserve' | 'compact';
+  /**
+   * WDB3 and later: re-encode the table even when nothing changed. Without it an unchanged table
+   * returns the bytes it was opened from.
+   */
+  rebuild?: boolean;
 }
 
 const INT_RANGES: Record<string, [bigint, bigint]> = {
@@ -77,7 +131,7 @@ function rawSchema(header: DbcHeader): TableSchema {
   };
 }
 
-function buildColumns(schema: TableSchema, header: DbcHeader): Column[] {
+function buildColumns(schema: TableSchema, header: DbcHeader | undefined): Column[] {
   const locales = schema.locales;
   if (!Number.isInteger(locales) || locales < 1) {
     throw new DbcError('BAD_INPUT', `Invalid locale count ${locales}`);
@@ -88,6 +142,8 @@ function buildColumns(schema: TableSchema, header: DbcHeader): Column[] {
   let fieldCount = 0;
   let allFourBytes = true;
   for (const field of schema.fields) {
+    // WDBC and WDB2 records hold every column: non-inline ones belong to later formats.
+    if (header && field.nonInline) continue;
     if (names.has(field.name)) throw new DbcError('BAD_INPUT', `Duplicate column ${field.name}`);
     names.add(field.name);
     const elementSize = elementBytes(field.type, locales);
@@ -104,6 +160,7 @@ function buildColumns(schema: TableSchema, header: DbcHeader): Column[] {
       localized: field.type === 'locstring' && locales > 1,
       isId: field.isId === true,
       isRelation: field.isRelation === true,
+      nonInline: field.nonInline === true,
       verified: field.verified !== false,
       offset,
       elementSize,
@@ -115,6 +172,7 @@ function buildColumns(schema: TableSchema, header: DbcHeader): Column[] {
     offset += elementSize * arraySize;
     fieldCount += elementFieldCount(field.type, locales) * arraySize;
   }
+  if (!header) return columns;
   // WDB2 pads records to their widest field; the gap must stay below one 8-byte field.
   const mismatch =
     offset > header.recordSize ||
@@ -138,18 +196,27 @@ function buildColumns(schema: TableSchema, header: DbcHeader): Column[] {
 export class DbcTable {
   readonly format: DbcFormat;
   readonly columns: readonly Column[];
+  /** The layout in use; for WDB3+ files with an ID list it includes the ID column. */
   readonly schema: TableSchema;
+  /** Fields per record, as the file header declares them. */
   readonly fieldCount: number;
+  /** Record size in the file (WDB3+: the original file; rows are decoded on open). */
   readonly recordSize: number;
-  /** WDB2 header fields; `undefined` for WDBC. */
+  /** WDB2 header fields; `undefined` for other formats. */
   readonly wdb2: Readonly<Wdb2Header> | undefined;
+  /** WDB3 to WDC5 header fields and sections; `undefined` for WDBC and WDB2. */
+  readonly db2: Readonly<Db2Info> | undefined;
   /** The primary key column, if the schema names one. */
   readonly idColumn: Column | undefined;
 
   private readonly rows: Uint8Array[];
+  private readonly info: RowInfo[] = [];
+  private readonly rowSize: number;
   private readonly pool: StringPool;
   private readonly wdb2Index: Uint8Array;
   private readonly trailing: Uint8Array;
+  private readonly original: Uint8Array;
+  private readonly modern: ModernTable | undefined;
   private readonly byName = new Map<string, Column>();
   private idMap: Map<number | bigint, number> | undefined;
   private modified = false;
@@ -158,27 +225,67 @@ export class DbcTable {
     const header = readDbcHeader(bytes);
     // One copy, so the caller's buffer is never changed by edits.
     const data = bytes.slice();
+    this.original = data;
     this.format = header.format;
     this.fieldCount = header.fieldCount;
     this.recordSize = header.recordSize;
     this.wdb2 = header.wdb2;
-    this.schema = options.schema ?? rawSchema(header);
-    this.columns = buildColumns(this.schema, header);
+    const chosen =
+      options.schema ??
+      (header.db2?.layoutHash && options.definitions
+        ? findSchemaByLayoutHash(options.definitions, header.db2.layoutHash)
+        : undefined) ??
+      (options.definitions && options.fileName
+        ? findSchema(options.definitions, options.fileName)
+        : undefined);
+
+    if (header.db2) {
+      const layout = parseLayout(data);
+      const modern = decodeModern(layout, chosen ?? rawModernSchema(layout));
+      this.modern = modern;
+      this.schema = modern.schema;
+      this.columns = buildColumns(this.schema, undefined);
+      this.rows = modern.rows;
+      this.info = modern.info;
+      this.rowSize = modern.rowSize;
+      this.pool = modern.pool;
+      this.wdb2Index = this.trailing = new Uint8Array(0);
+      const sections = layout.sections.map((s): Db2Section => ({
+        tactKeyLookup:
+          s.header.tactKeyLookup === 0n
+            ? undefined
+            : s.header.tactKeyLookup.toString(16).toUpperCase().padStart(16, '0'),
+        recordCount: s.header.recordCount,
+        skipped: s.skipped,
+        encryptedIds: s.encryptedIds,
+      }));
+      this.db2 = {
+        ...header.db2,
+        sparse: (layout.flags & 1) !== 0,
+        sections,
+        skippedRecords: sections.reduce((n, s) => n + (s.skipped ? s.recordCount : 0), 0),
+      };
+    } else {
+      this.modern = undefined;
+      this.db2 = undefined;
+      this.schema = chosen ?? rawSchema(header);
+      this.columns = buildColumns(this.schema, header);
+      this.rowSize = header.recordSize;
+      const headerSize = header.wdb2?.extended ? 48 : header.format === 'WDB2' ? 32 : 20;
+      this.wdb2Index = data.subarray(headerSize, header.dataOffset);
+      this.rows = [];
+      let at = header.dataOffset;
+      for (let i = 0; i < header.recordCount; i++, at += header.recordSize) {
+        this.rows.push(data.subarray(at, at + header.recordSize));
+      }
+      this.pool = new StringPool(data.subarray(at, at + header.stringBlockSize));
+      this.trailing = data.subarray(at + header.stringBlockSize);
+    }
     for (const column of this.columns) this.byName.set(column.name, column);
     this.idColumn = this.columns.find((c) => c.isId && !c.isArray && isIntType(c.type));
-
-    const headerSize = header.wdb2?.extended ? 48 : header.format === 'WDB2' ? 32 : 20;
-    this.wdb2Index = data.subarray(headerSize, header.dataOffset);
-    this.rows = [];
-    let at = header.dataOffset;
-    for (let i = 0; i < header.recordCount; i++, at += header.recordSize) {
-      this.rows.push(data.subarray(at, at + header.recordSize));
-    }
-    this.pool = new StringPool(data.subarray(at, at + header.stringBlockSize));
-    this.trailing = data.subarray(at + header.stringBlockSize);
   }
 
-  /** Opens a WDBC (`.dbc`) or WDB2 (`.db2`) file. */
+  /** Opens a DBC or DB2 file of any supported format (WDBC, WDB2 to WDB6, WDC1 to WDC5). */
   static open(bytes: Uint8Array, options: OpenOptions = {}): DbcTable {
     return new DbcTable(bytes, options);
   }
@@ -251,7 +358,7 @@ export class DbcTable {
     if (!Number.isInteger(row) || row < 0 || row > this.rows.length) {
       throw new DbcError('BAD_INPUT', `Row ${row} is out of range`);
     }
-    const bytes = new Uint8Array(this.recordSize);
+    const bytes = new Uint8Array(this.rowSize);
     for (const column of this.columns) {
       if (column.type === 'string' || column.type === 'locstring') {
         this.writeCell(bytes, column, this.emptyValue(column));
@@ -265,6 +372,7 @@ export class DbcTable {
       this.writeCell(bytes, this.getColumn(name), value as CellValue);
     }
     this.rows.splice(row, 0, bytes);
+    if (this.modern) this.info.splice(row, 0, { section: -1, copy: false });
     this.idMap = undefined;
     this.modified = true;
     return row;
@@ -273,6 +381,7 @@ export class DbcTable {
   deleteRow(row: number): void {
     this.rowBytes(row);
     this.rows.splice(row, 1);
+    if (this.modern) this.info.splice(row, 1);
     this.idMap = undefined;
     this.modified = true;
   }
@@ -292,8 +401,16 @@ export class DbcTable {
     return this.idMap.get(key) ?? -1;
   }
 
-  /** Writes the table in its own format. */
+  /**
+   * Writes the table in its own format. WDB3 and later files: an unchanged table gives back the
+   * bytes it was opened from; otherwise the file is re-encoded (see the README for what that
+   * keeps).
+   */
   toBytes(options: WriteOptions = {}): Uint8Array {
+    if (this.modern) {
+      if (!this.modified && !options.rebuild) return this.original.slice();
+      return encodeModern({ ...this.modern, rows: this.rows, info: this.info, pool: this.pool });
+    }
     let rows = this.rows;
     let pool = this.pool;
     if (options.strings === 'compact') {
@@ -593,7 +710,7 @@ export class DbcTable {
   }
 }
 
-/** Shorthand for `DbcTable.open`. */
+/** Opens a DBC or DB2 file: shorthand for `DbcTable.open`. */
 export function openDbc(bytes: Uint8Array, options: OpenOptions = {}): DbcTable {
   return DbcTable.open(bytes, options);
 }

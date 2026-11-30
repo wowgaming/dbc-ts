@@ -19,9 +19,16 @@ export {
   type DbdVersion,
 } from './dbd.js';
 export { DbcError, type DbcErrorCode } from './errors.js';
-export { readDbcHeader, type DbcFormat, type DbcHeader, type Wdb2Header } from './header.js';
+export {
+  readDbcHeader,
+  type Db2Header,
+  type DbcFormat,
+  type DbcHeader,
+  type Wdb2Header,
+} from './header.js';
 export {
   findSchema,
+  findSchemaByLayoutHash,
   schemaFromDbd,
   type FieldSchema,
   type IntType,
@@ -34,6 +41,8 @@ export {
   openDbc,
   type CellValue,
   type Column,
+  type Db2Info,
+  type Db2Section,
   type LocString,
   type OpenOptions,
   type Row,
