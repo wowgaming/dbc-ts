@@ -18,10 +18,13 @@ import {
   modernSchema,
   ROWS,
   sampleSparse,
+  sampleSparseIdList,
   sampleWdb,
   sampleWdb34,
   sampleWdc,
   sampleWdc1,
+  sparseIdListSchema,
+  sparseIdListWdbSchema,
   sparseSchema,
   sparseWdbSchema,
   SPARSE_ROWS,
@@ -48,8 +51,13 @@ const SAMPLES: Sample[] = [
   ['WDB3', sampleWdb34('WDB3'), wdbIdListSchema],
   ['WDB4', sampleWdb34('WDB4'), wdbIdListSchema],
   ['WDB3 inline IDs', sampleWdb34('WDB3', true), wdbSchema],
-  ...['WDB3', 'WDB4', 'WDB5', 'WDB6', 'WDC1', 'WDC2', 'WDC3', 'WDC5'].map((f): Sample => [
+  ...['WDB3', 'WDB4', 'WDB5', 'WDB6', 'WDC1', 'WDC2', 'WDC3', 'WDC4', 'WDC5'].map((f): Sample => [
     `sparse ${f}`,
+    sampleSparseIdList(f),
+    f.startsWith('WDB') ? sparseIdListWdbSchema : sparseIdListSchema,
+  ]),
+  ...['WDB3', 'WDB4', 'WDB5', 'WDB6', 'WDC1', 'WDC2', 'WDC3', 'WDC5'].map((f): Sample => [
+    `sparse ${f} inline IDs and copy rows (edge case)`,
     sampleSparse(f),
     f.startsWith('WDB') ? sparseWdbSchema : sparseSchema,
   ]),

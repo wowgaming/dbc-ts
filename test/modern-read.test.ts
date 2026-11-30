@@ -24,6 +24,7 @@ import {
   modernSchema,
   ROWS,
   sampleSparse,
+  sampleSparseIdList,
   sampleWdb,
   sampleWdb34,
   sampleWdc,
@@ -31,6 +32,8 @@ import {
   sampleWide,
   WIDE_ROWS,
   wideSchema,
+  sparseIdListSchema,
+  sparseIdListWdbSchema,
   sparseSchema,
   sparseWdbSchema,
   SPARSE_ROWS,
@@ -97,7 +100,17 @@ describe('WDB3 to WDC5 tables', () => {
   });
 
   it.each(['WDB3', 'WDB4', 'WDB5', 'WDB6', 'WDC1', 'WDC2', 'WDC3', 'WDC4', 'WDC5'])(
-    'reads a sparse %s table with inline strings',
+    'reads a sparse %s table with inline strings and an ID list',
+    (format) => {
+      const schema = format.startsWith('WDB') ? sparseIdListWdbSchema : sparseIdListSchema;
+      const table = openDbc(sampleSparseIdList(format), { schema });
+      expect(table.db2!.sparse).toBe(true);
+      expect(rowsOf(table)).toEqual(SPARSE_ROWS);
+    },
+  );
+
+  it.each(['WDB3', 'WDB4', 'WDB5', 'WDB6', 'WDC1', 'WDC2', 'WDC3', 'WDC4', 'WDC5'])(
+    'reads a sparse %s table with inline IDs and copy rows (edge case)',
     (format) => {
       const schema = format.startsWith('WDB') ? sparseWdbSchema : sparseSchema;
       const table = openDbc(sampleSparse(format), { schema });

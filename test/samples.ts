@@ -443,10 +443,91 @@ export const SPARSE_ROWS = [
   { ID: 11, Name: 'Shield of the long name', Level: 300 },
 ];
 
+/** Sparse tables as the clients ship them: a non-inline ID from the ID list, no copy rows. */
+export const SPARSE_ID_LIST_DBD = `COLUMNS
+int ID
+string Name
+int Level
+
+LAYOUT 0000CAFE
+BUILD 8.3.7.35662
+$noninline,id$ID<32>
+Name
+Level<16>
+
+BUILD 7.0.1.20740
+$noninline,id$ID<32>
+Name
+Level<16>
+`;
+export const sparseIdListSchema = schemaFromDbd(SPARSE_ID_LIST_DBD, '8.3.7.35662');
+export const sparseIdListWdbSchema = schemaFromDbd(SPARSE_ID_LIST_DBD, '7.0.1.20740');
+
+export function sampleSparseIdList(format: string): Uint8Array {
+  const records = SPARSE_ROWS.map((r) => cat(cstr(r.Name), packBits([[r.Level, 16]])));
+  const all = cat(...records);
+  const map: [number, number][] = [
+    [0, records[0]!.length],
+    [records[0]!.length, records[1]!.length],
+  ];
+  const ids = SPARSE_ROWS.map((r) => r.ID);
+  const meta: [number, number][] = [
+    [0, 0],
+    [16, 4],
+  ];
+  const columns = [
+    { recordOffset: 0, size: 32, compression: NONE },
+    { recordOffset: 32, size: 16, compression: NONE },
+  ];
+  const common = { fieldCount: 2, recordSize: 0, minId: 10, maxId: 11, flags: 0x1 | 0x4 };
+  if (format === 'WDB3' || format === 'WDB4' || format === 'WDB5' || format === 'WDB6') {
+    return oldFile({
+      format,
+      ...common,
+      recordCount: 2,
+      tableHash: format === 'WDB3' ? 2442913102 : 0,
+      layoutHash: 0xcafe,
+      meta: format === 'WDB3' || format === 'WDB4' ? undefined : meta,
+      records: all,
+      offsetMap: map,
+      ids,
+    });
+  }
+  if (format === 'WDC1') {
+    return wdc1File({
+      ...common,
+      recordCount: 2,
+      layoutHash: 0xcafe,
+      meta,
+      columns,
+      records: all,
+      offsetMap: map,
+      ids,
+    });
+  }
+  const wdc2 = format === 'WDC2' || format === 'CLS1';
+  return wdcFile({
+    format: format as WdcSpec['format'],
+    ...common,
+    layoutHash: 0xcafe,
+    meta,
+    columns,
+    sections: [
+      wdc2
+        ? { recordCount: 2, records: all, offsetMap: map, ids }
+        : { recordCount: 2, records: all, offsetMap: map, ids, sparseIds: ids },
+    ],
+  });
+}
+
 function sparseRecord(r: (typeof SPARSE_ROWS)[number]): Uint8Array {
   return cat(packBits([[r.ID, 32]]), cstr(r.Name), packBits([[r.Level, 16]]));
 }
 
+/**
+ * Edge case, not how clients lay out sparse tables: the ID inside the record, and a row (12) that
+ * copies another. Real sparse tables are `sampleSparseIdList`.
+ */
 export function sampleSparse(format: string): Uint8Array {
   const a = sparseRecord(SPARSE_ROWS[0]!);
   const b = sparseRecord(SPARSE_ROWS[1]!);
