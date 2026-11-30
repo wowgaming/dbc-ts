@@ -1,0 +1,86 @@
+{
+  "name": "@helias32/dbc-ts",
+  "version": "0.1.0",
+  "description": "Read and write World of Warcraft DBC and DB2 files (WDBC, WDB2) in pure TypeScript, driven by WoWDBDefs definitions. Works in Node and browsers.",
+  "keywords": [
+    "dbc",
+    "db2",
+    "wdbc",
+    "wdb2",
+    "wowdbdefs",
+    "dbd",
+    "world-of-warcraft",
+    "wow",
+    "wotlk",
+    "azerothcore"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wowgaming/dbc-ts.git"
+  },
+  "homepage": "https://github.com/wowgaming/dbc-ts#readme",
+  "bugs": "https://github.com/wowgaming/dbc-ts/issues",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./definitions/*": {
+      "import": {
+        "types": "./dist/definitions/*.d.ts",
+        "default": "./dist/definitions/*.js"
+      },
+      "require": {
+        "types": "./dist/definitions/*.d.cts",
+        "default": "./dist/definitions/*.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "definitions/LICENSE.md",
+    "definitions/README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "smoke": "node scripts/smoke-test.mjs",
+    "definitions": "tsx scripts/update-definitions.ts",
+    "corpus": "tsx scripts/corpus-check.ts",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run test:coverage && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.1",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
