@@ -165,13 +165,16 @@ export function canonicalColumns(schema: TableSchema, l: Db2Layout): TableSchema
   const nonInlineId = schema.fields.find((f) => f.nonInline && f.isId);
   if (idList && !nonInlineId) {
     const name = schema.fields.some((f) => f.name === 'ID') ? '_ID' : 'ID';
-    return {
-      ...schema,
-      fields: [
-        { name, type: 'int32', isId: true, nonInline: true },
-        ...schema.fields.map((f) => (f.isId ? { ...f, isId: false } : f)),
-      ],
-    };
+    return wdb6CommonColumns(
+      {
+        ...schema,
+        fields: [
+          { name, type: 'int32', isId: true, nonInline: true },
+          ...schema.fields.map((f) => (f.isId ? { ...f, isId: false } : f)),
+        ],
+      },
+      l,
+    );
   }
   if (!idList && nonInlineId) {
     throw new DbcError(
@@ -179,7 +182,37 @@ export function canonicalColumns(schema: TableSchema, l: Db2Layout): TableSchema
       `${schema.name ?? 'The schema'} expects an ID list, the file has none`,
     );
   }
-  return schema;
+  return wdb6CommonColumns(schema, l);
+}
+
+// WDB6 common data type to column type. Aligned files pad every value to 4 bytes.
+const WDB6_COMMON_TYPES: FieldSchema['type'][] = ['uint32', 'uint16', 'uint8', 'float', 'uint32'];
+
+/**
+ * WDB6 fields past `fieldCount` live only in the common data, and WoWDBDefs often leaves them out
+ * or lists them as non-inline relations. Without a relationship map, such non-inline columns are
+ * read from the common data in order, and the remaining common columns get raw `field_<n>`
+ * columns, so every value is kept on a write.
+ */
+function wdb6CommonColumns(schema: TableSchema, l: Db2Layout): TableSchema {
+  if (l.format !== 'WDB6') return schema;
+  const inline = schema.fields.filter((f) => !f.nonInline);
+  if (inline.length < l.fieldCount || inline.length >= l.totalFieldCount) return schema;
+  const moved = hasRelations(l)
+    ? []
+    : schema.fields
+        .filter((f) => f.nonInline && !f.isId)
+        .slice(0, l.totalFieldCount - inline.length);
+  const fields = [
+    ...schema.fields.filter((f) => !moved.includes(f)),
+    ...moved.map((f) => ({ ...f, nonInline: false })),
+  ];
+  for (let i = inline.length + moved.length; i < l.totalFieldCount; i++) {
+    const t = l.commonTypes[i] ?? 4;
+    const type = l.commonAligned && t !== 3 ? 'uint32' : (WDB6_COMMON_TYPES[t] ?? 'uint32');
+    fields.push({ name: `field_${i}`, type });
+  }
+  return { ...schema, fields };
 }
 
 function layoutColumns(schema: TableSchema): { columns: CanonicalColumn[]; size: number } {

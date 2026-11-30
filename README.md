@@ -126,6 +126,11 @@ const url = URL.createObjectURL(new Blob([table.toBytes()]));
 In WDB3 and later files the ID and the relation column can live outside the records (the ID list
 and the relationship map; `nonInline` columns). They are ordinary columns of the table.
 
+WDB6 files keep some fields only in their common data, and WoWDBDefs often leaves these out or
+lists them as non-inline relations. When the file has no relationship data, such non-inline
+columns are read from the common data, and the common fields the schema leaves out are added as
+`field_<n>` columns, so a write keeps them.
+
 Array columns hold an array of `arraySize` values. Signed or unsigned comes from the schema, as
 the files do not store it.
 

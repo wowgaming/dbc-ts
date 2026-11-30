@@ -569,3 +569,71 @@ describe('IDs and relations of DB2 sections', () => {
     expect(table.db2!.flags).toBe(4);
   });
 });
+
+describe('WDB6 common columns left out of the schema', () => {
+  const file = (patch: { aligned?: boolean; common?: boolean; flags?: number } = {}) =>
+    oldFile({
+      format: 'WDB6',
+      recordCount: 1,
+      fieldCount: 1,
+      recordSize: 4,
+      minId: 1,
+      maxId: 1,
+      flags: patch.flags ?? 0,
+      totalFieldCount: 4,
+      meta: [[0, 0]],
+      records: packBits([[1, 32]]),
+      foreignKeys: patch.flags ? [8] : undefined,
+      common:
+        patch.common === false
+          ? undefined
+          : wdb6Common(
+              [
+                [4, []],
+                [1, [[1, 5]]],
+                [3, [[1, 0x3fc00000]]],
+                [7, [[1, 9]]],
+              ],
+              patch.aligned,
+            ),
+    });
+  const withRelation: TableSchema = {
+    locales: 1,
+    fields: [
+      { name: 'ID', type: 'int32', isId: true },
+      { name: 'R', type: 'int32', isRelation: true, nonInline: true },
+    ],
+  };
+
+  it('reads non-inline columns and the rest of the common data, and writes them back', () => {
+    const bytes = file({ aligned: false });
+    const table = openDbc(bytes, { schema: withRelation });
+    expect(table.columns.map((c) => [c.name, c.type])).toEqual([
+      ['ID', 'int32'],
+      ['R', 'int32'],
+      ['field_2', 'float'],
+      ['field_3', 'uint32'],
+    ]);
+    expect(table.getRow(0)).toEqual({ ID: 1, R: 5, field_2: 1.5, field_3: 9 });
+    expect(equalBytes(table.toBytes({ rebuild: true }), bytes)).toBe(true);
+    table.setValue(0, 'R', 6);
+    expect(openDbc(table.toBytes(), { schema: withRelation }).getRow(0)).toMatchObject({ R: 6 });
+  });
+
+  it('keeps relations from the secondary keys and types aligned values as 4 bytes', () => {
+    const table = openDbc(file({ flags: 2 }), { schema: withRelation });
+    expect(table.columns.map((c) => [c.name, c.type])).toEqual([
+      ['ID', 'int32'],
+      ['R', 'int32'],
+      ['field_1', 'uint32'],
+      ['field_2', 'float'],
+      ['field_3', 'uint32'],
+    ]);
+    expect(table.getRow(0)).toEqual({ ID: 1, R: 8, field_1: 5, field_2: 1.5, field_3: 9 });
+  });
+
+  it('adds raw columns when the file has no common data', () => {
+    const table = openDbc(file({ common: false }), { schema: one });
+    expect(table.getRow(0)).toEqual({ A: 1, field_1: 0, field_2: 0, field_3: 0 });
+  });
+});

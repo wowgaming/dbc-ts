@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
   `definitions` and `fileName` options of `openDbc` to pick a layout.
 - `nonInline` columns and `layoutHashes` in `TableSchema`; `packSchemas` and `unpackSchemas`.
 - `DBC_TS_CLIENT_DB2` and `DBC_TS_CLIENT_BUILD` to test a folder of real client files.
+- WDB6 common data fields that the schema leaves out open as `field_<n>` columns, and non-inline
+  columns of tables without relationship data read from the common data.
 
 ### Changed
 
