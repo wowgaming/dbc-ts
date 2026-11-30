@@ -19,6 +19,7 @@ export {
   type DbdVersion,
 } from './dbd.js';
 export { DbcError, type DbcErrorCode } from './errors.js';
+export { packSchemas, unpackSchemas, type PackedSchemas } from './packed.js';
 export {
   readDbcHeader,
   type Db2Header,
