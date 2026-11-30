@@ -49,11 +49,16 @@ class Out {
     return this;
   }
 
-  u32(...values: number[]): this {
+  // Takes an array: spreading a large list into arguments overflows the stack.
+  u32s(values: readonly number[]): this {
     const b = new Uint8Array(values.length * 4);
     const dv = new DataView(b.buffer);
     values.forEach((v, i) => dv.setUint32(i * 4, v >>> 0, true));
     return this.bytes(b);
+  }
+
+  u32(...values: number[]): this {
+    return this.u32s(values);
   }
 
   u16(...values: number[]): this {
@@ -528,18 +533,21 @@ function relationMap(ctx: WriteContext, records: number[], byId: boolean): Uint8
     if (value !== 0) entries.push([value, byId ? ctx.ids[i]! : r]);
   });
   if (entries.length === 0) return new Uint8Array(0);
-  const values = entries.map(([v]) => v);
-  return new Out()
-    .u32(entries.length, Math.min(...values), Math.max(...values), ...entries.flat())
-    .done();
+  let min = entries[0]![0];
+  let max = min;
+  for (const [v] of entries) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return new Out().u32(entries.length, min, max).u32s(entries.flat()).done();
 }
 
 function idList(ctx: WriteContext, records: number[]): Uint8Array {
-  return new Out().u32(...records.map((i) => ctx.ids[i]!)).done();
+  return new Out().u32s(records.map((i) => ctx.ids[i]!)).done();
 }
 
 function copyTable(copies: [number, number][]): Uint8Array {
-  return new Out().u32(...copies.flat()).done();
+  return new Out().u32s(copies.flat()).done();
 }
 
 // Offset map of WDB3 to WDC2 sparse tables: one entry per ID from minId to maxId.
@@ -581,7 +589,7 @@ function palletBytes(ctx: WriteContext): Uint8Array {
   }
   for (const f of order) {
     const palette = ctx.storage[f]!.palette;
-    if (palette) out.u32(...palette.flat());
+    if (palette) out.u32s(palette.flat());
   }
   return out.done();
 }
@@ -719,7 +727,7 @@ function writeSectioned(ctx: WriteContext, sections: EncodedSection[]): Uint8Arr
     for (const e of sections) {
       if (e.out.header.tactKeyLookup === 0n) continue;
       const list = e.out.source.encryptedIds!;
-      encrypted.u32(list.length, ...list);
+      encrypted.u32(list.length).u32s(list);
     }
   }
   const headerSize = l.format === 'WDC5' ? 204 : 72;

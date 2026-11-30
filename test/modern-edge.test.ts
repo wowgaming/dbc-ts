@@ -442,4 +442,12 @@ describe('edge cases', () => {
     expect(table.rowCount).toBe(0);
     expect(equalBytes(table.toBytes({ rebuild: true }), bytes)).toBe(true);
   });
+
+  it('writes tables with more IDs than a function takes arguments', () => {
+    const table = openDbc(sampleWdc('WDC3'), { schema: modernSchema });
+    for (let i = 0; i < 150_000; i++) table.addRow({ ID: 1000 + i, ParentID: 1 });
+    const again = openDbc(table.toBytes(), { schema: modernSchema });
+    expect(again.rowCount).toBe(150_004);
+    expect(again.getValue(again.findRowById(150_999), 'ParentID')).toBe(1);
+  });
 });
