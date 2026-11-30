@@ -26,6 +26,12 @@ All notable changes to this project are documented here. The format follows
 - WDB3 and later files no longer throw `UNSUPPORTED`.
 - The bundled definitions are stored in a compact form and import the package to expand it.
 
+### Fixed
+
+- 3.3.5a `Spell` bit masks (`Attributes*`, `ShapeshiftMask`, `SpellClassMask`, the interrupt and
+  proc flags and the rest listed in `scripts/definition-overrides.ts`) are `uint32`, so a mask
+  with bit 31 set reads as a positive number, as in AzerothCore and TrinityCore.
+
 ## [0.1.0]
 
 ### Added
