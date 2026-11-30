@@ -121,7 +121,7 @@ try {
       'The definitions are by the WoWDBDefs contributors and licensed under\n' +
       '[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): see\n' +
       '[LICENSE.md](LICENSE.md). Fixes to names or types belong upstream, in WoWDBDefs; the few\n' +
-      'local corrections, such as unsigned 3.3.5 Spell masks, are listed with their reasons in\n' +
+      'local corrections, such as unsigned 3.3.5 and 4.3.4 bit masks, are listed with their reasons in\n' +
       '`scripts/definition-overrides.ts`.\n',
   );
 

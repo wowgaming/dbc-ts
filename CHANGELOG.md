@@ -33,6 +33,15 @@ All notable changes to this project are documented here. The format follows
 - 3.3.5a `Spell` bit masks (`Attributes*`, `ShapeshiftMask`, `SpellClassMask`, the interrupt and
   proc flags and the rest listed in `scripts/definition-overrides.ts`) are `uint32`, so a mask
   with bit 31 set reads as a positive number, as in AzerothCore and TrinityCore.
+- More 3.3.5a columns are `uint32`: `Spell.EffectItemType`, the race and class masks of
+  `SkillRaceClassInfo` and `TalentTab`, `Talent.CategoryMask`, `TotemCategory.TotemCategoryMask`,
+  `Vehicle.Flags`, `HelmetGeosetVisData.HideGeoset`, the ARGB colours of `LightIntBand` and
+  `ParticleColor` and the MD5 words of `BannedAddons`.
+- 4.3.4 gets the same corrections where its tables have the column, plus the masks of the tables
+  that Cataclysm split out of `Spell` (`SpellInterrupts`, `SpellShapeshift`, `SpellClassOptions`,
+  `SpellEffect` and the rest), `Spell.AttributesEx*` up to `AttributesExJ`, `AreaTable.Flags`,
+  `VehicleSeat.Flags` and `FlagsB`, `SpellFlyout` race and class masks and the colours of
+  `ItemNameDescription`, `UnitPowerBar` and `SpellActivationOverlay`.
 
 ## [0.1.0]
 
