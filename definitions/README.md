@@ -14,4 +14,6 @@ one client build, the version block of every table that has one, resolved to a
 
 The definitions are by the WoWDBDefs contributors and licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): see
-[LICENSE.md](LICENSE.md). Fixes to names or types belong upstream, in WoWDBDefs.
+[LICENSE.md](LICENSE.md). Fixes to names or types belong upstream, in WoWDBDefs; the few
+local corrections, such as unsigned 3.3.5 Spell masks, are listed with their reasons in
+`scripts/definition-overrides.ts`.

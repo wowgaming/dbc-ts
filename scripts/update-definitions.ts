@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DbcError, schemaFromDbd, type TableSchema } from '../src/index.js';
+import { applyOverrides } from './definition-overrides.js';
 
 const REPOSITORY = 'https://github.com/wowdev/WoWDBDefs';
 const COMMIT = '8308f39154b540e71e7e6e896be1ae28261f4e8c';
@@ -44,7 +45,8 @@ try {
     for (const file of files) {
       const name = file.slice(0, -4);
       try {
-        tables[name] = schemaFromDbd(readFileSync(join(dbdDir, file), 'utf8'), build, { name });
+        const schema = schemaFromDbd(readFileSync(join(dbdDir, file), 'utf8'), build, { name });
+        tables[name] = applyOverrides(schema, build, name);
       } catch (error) {
         if (error instanceof DbcError && error.code === 'NO_DEFINITION') continue;
         failures.push(`${file}: ${(error as Error).message}`);
@@ -93,7 +95,9 @@ try {
       '\n\n' +
       'The definitions are by the WoWDBDefs contributors and licensed under\n' +
       '[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): see\n' +
-      '[LICENSE.md](LICENSE.md). Fixes to names or types belong upstream, in WoWDBDefs.\n',
+      '[LICENSE.md](LICENSE.md). Fixes to names or types belong upstream, in WoWDBDefs; the few\n' +
+      'local corrections, such as unsigned 3.3.5 Spell masks, are listed with their reasons in\n' +
+      '`scripts/definition-overrides.ts`.\n',
   );
 
   if (failures.length > 0) {
