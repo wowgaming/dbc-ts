@@ -19,6 +19,9 @@ const list = {
   '3.3.5.12340': { Spell: { Attributes: 'uint32', SpellClassMask: 'uint32' } },
 } as const;
 
+const type = (defs: typeof wotlk.definitions, table: string, name: string) =>
+  defs[table]!.fields.find((f) => f.name === name)?.type;
+
 describe('definition overrides', () => {
   it('changes the type of the listed columns only', () => {
     expect(applyOverrides(schema, '3.3.5.12340', 'Spell', list).fields).toEqual([
@@ -57,13 +60,10 @@ describe('definition overrides', () => {
     }
   });
 
-  it('keeps columns with meaningful negative values signed', () => {
-    const type = (defs: typeof wotlk.definitions, table: string, name: string) =>
-      defs[table]!.fields.find((f) => f.name === name)?.type;
+  it('keeps signed the columns that are not masks', () => {
     expect(type(wotlk.definitions, 'Spell', 'EquippedItemSubclass')).toBe('int32');
     expect(type(wotlk.definitions, 'Spell', 'EffectMiscValue')).toBe('int32');
     expect(type(wotlk.definitions, 'ScreenEffect', 'Param')).toBe('int32');
-    expect(type(cata.definitions, 'JournalEncounterItem', 'DifficultyMask')).toBe('int32');
     expect(type(cata.definitions, 'SpellEquippedItems', 'EquippedItemSubclass')).toBe('int32');
   });
 

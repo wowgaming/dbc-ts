@@ -14,10 +14,13 @@ export type DefinitionOverrides = Readonly<
 // for 3.3.5 against AzerothCore's src/server/shared/DataStores/DBCStructure.h, which reads them
 // as uint32 too.
 //
-// Columns whose negative values are real stay signed: -1 meaning "any" or "none" (such as
-// Spell EquippedItemSubclass and PowerType -2 for health), offsets and coordinates. So do the
-// JournalEncounter* DifficultyMask and FactionMask columns, whose -1 means "all" and which later
-// clients declare as signed, and ScreenEffect Param, whose meaning depends on the effect.
+// Columns whose negative values are numbers stay signed: -1 meaning "any" or "none" (such as
+// Spell EquippedItemSubclass), PowerType -2 for health, offsets and coordinates. A mask whose -1
+// means "all" is still a mask (SkillRaceClassInfo RaceMask) and is read as uint32. ScreenEffect
+// Param stays signed because its meaning depends on the effect.
+//
+// One override is a type fix rather than a sign fix: 3.3.5 VehicleSeat, see below. It belongs
+// upstream and stays here until WoWDBDefs fixes the type.
 // 1.12.1 and 2.4.3 have no overrides: there are no client files at hand to check them against.
 const uint32 = (...names: string[]): Record<string, ValueType> =>
   Object.fromEntries(names.map((name) => [name, 'uint32']));
@@ -39,7 +42,7 @@ const COLOURS = {
   ParticleColor: uint32('Start', 'MID', 'End'),
 };
 
-// Masks of races and classes, where -1 means all of them, and the rest of these tables' masks.
+// Bit masks (race masks among them) and MD5 words, in the same columns in 3.3.5 and 4.3.4.
 const MASKS = {
   BannedAddons: uint32('NameMD5', 'VersionMD5'),
   HelmetGeosetVisData: uint32('HideGeoset'),
@@ -74,6 +77,8 @@ export const overrides: DefinitionOverrides = {
     ),
     // DBCStructure.h skips RaceMask but reads ClassMask as uint32.
     TalentTab: uint32('RaceMask', 'ClassMask'),
+    // m_flags and m_flagsB in DBCStructure.h, which WoWDBDefs types as float.
+    VehicleSeat: uint32('Field_3_3_5_12213_001', 'Field_3_3_5_12213_043'),
   },
   // Cataclysm moved most Spell columns into tables of their own.
   '4.3.4.15595': {
@@ -81,6 +86,10 @@ export const overrides: DefinitionOverrides = {
     ...MASKS,
     AreaTable: uint32('Flags'),
     ItemNameDescription: uint32('Color'),
+    // Complements such as 0xfffffffe, "all but the first faction", on Baradin Hold items.
+    JournalEncounter: uint32('DifficultyMask'),
+    JournalEncounterItem: uint32('DifficultyMask', 'FactionMask'),
+    JournalEncounterSection: uint32('DifficultyMask'),
     Spell: uint32(
       ...SPELL_ATTRIBUTES,
       'AttributesExH',
@@ -97,6 +106,7 @@ export const overrides: DefinitionOverrides = {
     SpellInterrupts: uint32('InterruptFlags', 'AuraInterruptFlags', 'ChannelInterruptFlags'),
     SpellShapeshift: uint32('ShapeshiftMask', 'ShapeshiftExclude'),
     SpellTargetRestrictions: uint32('Targets', 'TargetCreatureType'),
+    TalentTab: uint32('ClassMask'),
     UnitPowerBar: uint32('Color'),
     VehicleSeat: uint32('Flags', 'FlagsB'),
   },

@@ -256,8 +256,9 @@ The few local corrections are listed with their reasons in
 [`scripts/definition-overrides.ts`](scripts/definition-overrides.ts): in 3.3.5a and 4.3.4, bit
 masks (such as `Spell` attributes and race and class masks), ARGB colours and MD5 words are read
 as `uint32`, so a value with bit 31 set is a positive number rather than a negative one. Columns
-whose negative values are meaningful, such as a -1 that means "any", stay signed. 1.12.1 and
-2.4.3 have no corrections.
+whose negative values are meaningful, such as a -1 that means "any", stay signed. The 3.3.5a
+`VehicleSeat` flags, which WoWDBDefs types as floats, are read as `uint32` too. 1.12.1 and 2.4.3
+have no corrections.
 
 ## API
 

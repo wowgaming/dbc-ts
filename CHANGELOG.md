@@ -36,12 +36,15 @@ All notable changes to this project are documented here. The format follows
 - More 3.3.5a columns are `uint32`: `Spell.EffectItemType`, the race and class masks of
   `SkillRaceClassInfo` and `TalentTab`, `Talent.CategoryMask`, `TotemCategory.TotemCategoryMask`,
   `Vehicle.Flags`, `HelmetGeosetVisData.HideGeoset`, the ARGB colours of `LightIntBand` and
-  `ParticleColor` and the MD5 words of `BannedAddons`.
-- 4.3.4 gets the same corrections where its tables have the column, plus the masks of the tables
+  `ParticleColor` and the MD5 words of `BannedAddons`. The `VehicleSeat` flags, which WoWDBDefs
+  reads as floats and names `Field_3_3_5_12213_001` and `Field_3_3_5_12213_043`, are `uint32` too.
+- 4.3.4 gets the same corrections in the tables it shares with 3.3.5 (`TalentTab` has only
+  `ClassMask`, and the `Spell` masks moved to other tables), plus the masks of the tables
   that Cataclysm split out of `Spell` (`SpellInterrupts`, `SpellShapeshift`, `SpellClassOptions`,
   `SpellEffect` and the rest), `Spell.AttributesEx*` up to `AttributesExJ`, `AreaTable.Flags`,
-  `VehicleSeat.Flags` and `FlagsB`, `SpellFlyout` race and class masks and the colours of
-  `ItemNameDescription`, `UnitPowerBar` and `SpellActivationOverlay`.
+  `VehicleSeat.Flags` and `FlagsB`, the `JournalEncounter*` difficulty and faction masks, the
+  `SpellFlyout` race and class masks and the colours of `ItemNameDescription`, `UnitPowerBar`
+  and `SpellActivationOverlay`.
 
 ## [0.1.0]
 
