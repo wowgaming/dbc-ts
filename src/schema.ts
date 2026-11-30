@@ -15,6 +15,11 @@ export interface FieldSchema {
   /** Primary key (`$id$` in WoWDBDefs). */
   isId?: boolean;
   isRelation?: boolean;
+  /**
+   * Stored outside the records (`$noninline$` in WoWDBDefs): the ID list or the relationship map
+   * of a WDB3+ file. WDBC and WDB2 files have none, and their tables leave such columns out.
+   */
+  nonInline?: boolean;
   foreignKey?: DbdForeignKey;
   /** `false` when WoWDBDefs marks the name as a guess. */
   verified?: boolean;
@@ -30,6 +35,8 @@ export interface TableSchema {
    * flags field (17 fields in 2.x–3.x, 9 in 1.x); with one it is a plain string offset.
    */
   locales: number;
+  /** Layout hashes (upper-case hex) of the version block, for WDB5 and later files. */
+  layoutHashes?: string[];
   fields: FieldSchema[];
 }
 
@@ -64,8 +71,6 @@ export function schemaFromDbd(
   }
   const fields: FieldSchema[] = [];
   for (const f of version.fields) {
-    // Non-inline columns are stored outside the records (WDB3 and later), never in WDBC/WDB2.
-    if (f.isNonInline) continue;
     const column = definition.columns[f.name]!;
     const field: FieldSchema = {
       name: f.name,
@@ -74,6 +79,7 @@ export function schemaFromDbd(
     if (f.arrayLength !== undefined) field.arraySize = f.arrayLength;
     if (f.isId) field.isId = true;
     if (f.isRelation) field.isRelation = true;
+    if (f.isNonInline) field.nonInline = true;
     if (column.foreignKey) field.foreignKey = column.foreignKey;
     if (!column.verified) field.verified = false;
     const comment = f.comment ?? column.comment;
@@ -82,6 +88,7 @@ export function schemaFromDbd(
   }
   const schema: TableSchema = { build: formatBuild(b), locales: localeCountForBuild(b), fields };
   if (options.name) schema.name = options.name;
+  if (version.layoutHashes.length > 0) schema.layoutHashes = [...version.layoutHashes];
   return schema;
 }
 
@@ -100,6 +107,18 @@ export function findSchema(
     .toLowerCase();
   const key = Object.keys(schemas).find((k) => k.toLowerCase() === base);
   return key === undefined ? undefined : schemas[key];
+}
+
+/**
+ * Finds the table whose layout hash matches, in a set of schemas such as a bundled definitions
+ * module. WDB5 and later files carry the hash in their header (`table.db2.layoutHash`).
+ */
+export function findSchemaByLayoutHash(
+  schemas: Readonly<Record<string, TableSchema>>,
+  layoutHash: string,
+): TableSchema | undefined {
+  const hash = layoutHash.toUpperCase();
+  return Object.values(schemas).find((s) => s.layoutHashes?.includes(hash));
 }
 
 const INT_BYTES: Record<IntType, number> = {

@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Read and write every DB2 format after WDB2: WDB3, WDB4, WDB5, WDB6, WDC1, WDC2 (and CLS1),
+  WDC3, WDC4 and WDC5, with sparse tables, copy tables, ID lists, relationship maps, compressed
+  columns (bitpacked, signed, common, pallet, pallet array) and sections.
+- Encrypted sections whose records are missing are skipped, listed in `table.db2.sections` and
+  written back zero-filled.
+- `table.db2` with the header of WDB3 and later files.
+- Bundled layouts for 5.4.8, 6.2.4, 7.3.5, 8.3.7, 9.2.7, 10.2.7, 11.2.7, 12.1.7 and Classic 1.15.8,
+  2.5.5, 3.4.5, 4.4.2 and 5.5.4, with layout hashes; `findSchemaByLayoutHash`, and the
+  `definitions` and `fileName` options of `openDbc` to pick a layout.
+- `nonInline` columns and `layoutHashes` in `TableSchema`; `packSchemas` and `unpackSchemas`.
+- `DBC_TS_CLIENT_DB2` and `DBC_TS_CLIENT_BUILD` to test a folder of real client files.
+- WDB6 common data fields that the schema leaves out open as `field_<n>` columns, and non-inline
+  columns of tables without relationship data read from the common data.
+
+### Changed
+
+- `schemaFromDbd` keeps non-inline columns; WDBC and WDB2 tables leave them out.
+- WDB3 and later files no longer throw `UNSUPPORTED`.
+- The bundled definitions are stored in a compact form and import the package to expand it.
+
 ### Fixed
 
 - 3.3.5a `Spell` bit masks (`Attributes*`, `ShapeshiftMask`, `SpellClassMask`, the interrupt and

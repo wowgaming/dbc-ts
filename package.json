@@ -1,17 +1,22 @@
 {
   "name": "@helias32/dbc-ts",
   "version": "0.1.0",
-  "description": "Read and write World of Warcraft DBC and DB2 files (WDBC, WDB2) in pure TypeScript, driven by WoWDBDefs definitions. Works in Node and browsers.",
+  "description": "Read and write World of Warcraft DBC and DB2 files of every client (WDBC, WDB2 to WDB6, WDC1 to WDC5) in pure TypeScript, driven by WoWDBDefs definitions. Works in Node and browsers.",
   "keywords": [
     "dbc",
     "db2",
     "wdbc",
     "wdb2",
+    "wdc3",
+    "wdc4",
+    "wdc5",
     "wowdbdefs",
     "dbd",
     "world-of-warcraft",
     "wow",
     "wotlk",
+    "retail",
+    "classic",
     "azerothcore"
   ],
   "license": "MIT",

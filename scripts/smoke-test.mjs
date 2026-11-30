@@ -39,15 +39,16 @@ try {
     if (out.length !== bytes.length || out.some((v, i) => v !== bytes[i])) throw new Error('round trip');
     table.setValue(0, 'Directory', 'Northrend');
     if (lib.openDbc(table.toBytes(), { schema }).getValue(0, 'Directory') !== 'Northrend') throw new Error('edit');
-    console.log(FORMAT + ' ok', Object.keys(lib).length, 'exports,', Object.keys(defs.definitions).length, 'tables');
+    if (!modern.definitions.SpellName.layoutHashes.length) throw new Error('modern definitions');
+    console.log(FORMAT + ' ok', Object.keys(lib).length, 'exports,', Object.keys(defs.definitions).length, 'tables,', Object.keys(modern.definitions).length, 'in 11.2.7');
   `;
   writeFileSync(
     join(dir, 'esm.mjs'),
-    `import * as lib from '@helias32/dbc-ts';\nimport * as defs from '@helias32/dbc-ts/definitions/3.3.5.12340';\nconst FORMAT = 'esm';\n${check}`,
+    `import * as lib from '@helias32/dbc-ts';\nimport * as defs from '@helias32/dbc-ts/definitions/3.3.5.12340';\nimport * as modern from '@helias32/dbc-ts/definitions/11.2.7.65299';\nconst FORMAT = 'esm';\n${check}`,
   );
   writeFileSync(
     join(dir, 'cjs.cjs'),
-    `const lib = require('@helias32/dbc-ts');\nconst defs = require('@helias32/dbc-ts/definitions/3.3.5.12340');\nconst FORMAT = 'cjs';\n${check}`,
+    `const lib = require('@helias32/dbc-ts');\nconst defs = require('@helias32/dbc-ts/definitions/3.3.5.12340');\nconst modern = require('@helias32/dbc-ts/definitions/11.2.7.65299');\nconst FORMAT = 'cjs';\n${check}`,
   );
   for (const file of ['esm.mjs', 'cjs.cjs']) {
     process.stdout.write(execFileSync(process.execPath, [file], { cwd: dir }).toString());

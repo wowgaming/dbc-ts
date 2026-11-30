@@ -10,6 +10,10 @@ const codecs = globalThis as unknown as TextCodecs;
 const decoder = new codecs.TextDecoder('utf-8');
 const encoder = new codecs.TextEncoder();
 
+export function decodeUtf8(bytes: Uint8Array): string {
+  return decoder.decode(bytes);
+}
+
 export function encodeUtf8(text: string): Uint8Array {
   return encoder.encode(text);
 }

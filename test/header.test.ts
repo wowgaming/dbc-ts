@@ -43,7 +43,7 @@ describe('readDbcHeader', () => {
     expect(() => readDbcHeader([] as unknown as Uint8Array)).toThrow(code('BAD_INPUT'));
     expect(() => readDbcHeader(new Uint8Array(2))).toThrow(code('TRUNCATED'));
     expect(() => readDbcHeader(new Bytes().ascii('ABCD').done())).toThrow(code('BAD_MAGIC'));
-    expect(() => readDbcHeader(new Bytes().ascii('WDC3').done())).toThrow(code('UNSUPPORTED'));
+    expect(() => readDbcHeader(new Bytes().ascii('WDC3').done())).toThrow(code('TRUNCATED'));
     expect(() => readDbcHeader(new Bytes().ascii('WDBC').u32(0).done())).toThrow(code('TRUNCATED'));
     expect(() =>
       readDbcHeader(new Bytes().ascii('WDB2').u32(0, 1, 4, 0, 0, 15595, 0).done()),
