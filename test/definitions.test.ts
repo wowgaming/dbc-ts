@@ -20,7 +20,7 @@ interface DefinitionsModule {
 const modules = await Promise.all(
   readdirSync(new URL('../definitions', import.meta.url))
     .filter((f) => f.endsWith('.ts'))
-    .map((f) => import(`../definitions/${f}`) as Promise<DefinitionsModule>),
+    .map((f) => import(/* @vite-ignore */ `../definitions/${f}`) as Promise<DefinitionsModule>),
 );
 
 // Tables per bundled build, as listed in definitions/README.md.

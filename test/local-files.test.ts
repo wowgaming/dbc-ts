@@ -33,7 +33,7 @@ const modules = files.length
   ? await Promise.all(
       readdirSync(new URL('../definitions', import.meta.url))
         .filter((f) => f.endsWith('.ts'))
-        .map((f) => import(`../definitions/${f}`) as Promise<DefinitionsModule>),
+        .map((f) => import(/* @vite-ignore */ `../definitions/${f}`) as Promise<DefinitionsModule>),
     )
   : [];
 const forBuild = modules.find((m) => m.build === build)?.definitions ?? {};
