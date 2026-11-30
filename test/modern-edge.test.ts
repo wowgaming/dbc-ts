@@ -20,9 +20,11 @@ import {
   modernSchema,
   sampleSparse,
   sampleWdb,
+  sampleWdb34,
   sampleWdc,
   sampleWide,
   sparseSchema,
+  wdbIdListSchema,
   WIDE_ROWS,
   wideSchema,
 } from './samples.js';
@@ -449,5 +451,121 @@ describe('edge cases', () => {
     const again = openDbc(table.toBytes(), { schema: modernSchema });
     expect(again.rowCount).toBe(150_004);
     expect(again.getValue(again.findRowById(150_999), 'ParentID')).toBe(1);
+  });
+});
+
+describe('IDs and relations of DB2 sections', () => {
+  const sparseIdSchema: TableSchema = {
+    locales: 1,
+    fields: [
+      { name: 'ID', type: 'int32', isId: true, nonInline: true },
+      { name: 'A', type: 'int32' },
+    ],
+  };
+  const sparse = (section: Partial<WdcSpec['sections'][number]>, flags = 1 | 4) =>
+    wdc3({
+      recordSize: 0,
+      minId: 10,
+      maxId: 20,
+      flags,
+      sections: [
+        {
+          recordCount: 2,
+          records: packBits([
+            [5, 32],
+            [6, 32],
+          ]),
+          offsetMap: [
+            [0, 4],
+            [4, 4],
+          ],
+          sparseIds: [10, 20],
+          ...section,
+        },
+      ],
+    });
+
+  it('takes sparse IDs from the offset map ID list', () => {
+    const expected = [
+      { ID: 10, A: 5 },
+      { ID: 20, A: 6 },
+    ];
+    const zeroFilled = openDbc(sparse({ ids: [0, 0] }), { schema: sparseIdSchema });
+    expect(rowsOf(zeroFilled)).toEqual(expected);
+    const noIndexData = openDbc(sparse({}), { schema: sparseIdSchema });
+    expect(rowsOf(noIndexData)).toEqual(expected);
+    noIndexData.setValue(1, 'A', 7);
+    const again = openDbc(noIndexData.toBytes(), { schema: sparseIdSchema });
+    expect(rowsOf(again)).toEqual([expected[0], { ID: 20, A: 7 }]);
+    expect(() => openDbc(sparse({ ids: [10, 20, 30] }), { schema: sparseIdSchema })).toThrow(
+      code('BAD_HEADER'),
+    );
+  });
+
+  it.each(['WDC4', 'WDC5'] as const)('keys %s relations by ID with secondary keys', (format) => {
+    const schema: TableSchema = {
+      locales: 1,
+      fields: [
+        { name: 'ID', type: 'int32', isId: true, nonInline: true },
+        { name: 'A', type: 'int32' },
+        { name: 'Parent', type: 'int32', isRelation: true, nonInline: true },
+      ],
+    };
+    const bytes = wdc3({
+      format,
+      minId: 42,
+      maxId: 43,
+      flags: 2 | 4,
+      sections: [
+        {
+          recordCount: 2,
+          records: packBits([
+            [1, 32],
+            [2, 32],
+          ]),
+          ids: [42, 43],
+          relations: [[7, 43]],
+        },
+      ],
+    });
+    const table = openDbc(bytes, { schema });
+    expect(rowsOf(table)).toEqual([
+      { ID: 42, A: 1, Parent: 0 },
+      { ID: 43, A: 2, Parent: 7 },
+    ]);
+    table.setValue(0, 'A', 3);
+    expect(rowsOf(openDbc(table.toBytes(), { schema }))).toEqual([
+      { ID: 42, A: 3, Parent: 0 },
+      { ID: 43, A: 2, Parent: 7 },
+    ]);
+  });
+
+  it('writes an empty WDC4 table with an encrypted section', () => {
+    const bytes = wdc3({
+      format: 'WDC4',
+      sections: [{ tactKey: 5n, recordCount: 0, records: new Uint8Array(0) }],
+    });
+    const table = openDbc(bytes, { schema: one });
+    expect(table.rowCount).toBe(0);
+    expect(openDbc(table.toBytes({ rebuild: true }), { schema: one }).rowCount).toBe(0);
+  });
+
+  it('rejects rows without an ID list or an inline ID', () => {
+    const bytes = oldFile({
+      format: 'WDB3',
+      recordCount: 1,
+      fieldCount: 1,
+      recordSize: 4,
+      minId: 1,
+      maxId: 1,
+      records: packBits([[1, 32]]),
+    });
+    const schema: TableSchema = { locales: 1, fields: [{ name: 'A', type: 'int32' }] };
+    expect(() => openDbc(bytes, { schema })).toThrow(code('SCHEMA_MISMATCH'));
+  });
+
+  it('reports the ID list flag WDB3 files only show in their body', () => {
+    const table = openDbc(sampleWdb34('WDB3'), { schema: wdbIdListSchema });
+    expect(table.db2!.flags).toBe(4);
   });
 });

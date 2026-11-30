@@ -131,7 +131,7 @@ export interface SectionData {
   relationById: boolean;
   /** WDB3 to WDB6 secondary keys, by `id - minId`. */
   foreignKeys?: Int32Array;
-  /** WDB3 to WDB6 sparse tables: the raw offset map, for IDs from minId to maxId. */
+  /** WDC3+ sparse tables: the offset map ID list, one ID per record. */
   offsetMapIds?: number[];
   /** WDC4+: IDs of the encrypted records of this section. */
   encryptedIds?: number[];
@@ -395,7 +395,11 @@ export function parseLayout(bytes: Uint8Array, headerOnly = false): Db2Layout {
       readColumnData(c, l, palletDataSize, commonDataSize);
     }
     const empty = headers.length > 0 ? headers : [sectionHeader(0, 0)];
-    l.sections = empty.map((h) => emptySection({ ...h, recordCount: 0 }));
+    l.sections = empty.map((h) => {
+      const s = emptySection({ ...h, recordCount: 0 });
+      if (h.tactKeyLookup !== 0n) s.encryptedIds = [];
+      return s;
+    });
     return l;
   }
   if (old) {
@@ -467,13 +471,11 @@ function readOffsetMap(c: Cursor, l: Db2Layout, s: SectionData): void {
   const count = l.maxId - l.minId + 1;
   c.need(count * 6, 'offset map');
   const firstById = new Map<number, number>();
-  const ids: number[] = [];
   const entries: { offset: number; size: number }[] = [];
   for (let i = 0; i < count; i++) {
     const offset = c.view.getUint32(c.pos, true);
     const size = c.view.getUint16(c.pos + 4, true);
     c.pos += 6;
-    ids.push(offset);
     if (offset === 0 || size === 0) continue;
     const first = firstById.get(offset);
     if (first !== undefined) {
@@ -483,7 +485,6 @@ function readOffsetMap(c: Cursor, l: Db2Layout, s: SectionData): void {
       entries.push({ offset, size });
     }
   }
-  s.offsetMapIds = ids;
   let start = 0;
   s.sparse = entries.map((e) => {
     const entry = { start, size: e.size };
@@ -643,16 +644,25 @@ function readSection(
       c.pos += h.offsetMapIdCount * 6;
     }
   }
-  const late = l.format === 'WDC3' || (l.flags & FLAG_SECONDARY_KEY) === 0;
-  if (!wdc2 && h.offsetMapIdCount > 0 && !late) {
-    s.offsetMapIds = c.i32s(h.offsetMapIdCount, 'offset map ID list');
-    s.relationById = true;
-  }
+  // WDC4+ with secondary keys: the offset map IDs come before the relationship map, which is
+  // keyed by row ID instead of record index (as in DBCD).
+  const byId = !wdc2 && l.format !== 'WDC3' && (l.flags & FLAG_SECONDARY_KEY) !== 0;
+  s.relationById = byId;
+  if (!wdc2 && h.offsetMapIdCount > 0 && byId) readOffsetMapIds(c, h, s);
   if (h.parentLookupDataSize > 0) readRelations(c, s);
-  if (!wdc2 && h.offsetMapIdCount > 0 && late) {
-    s.offsetMapIds = c.i32s(h.offsetMapIdCount, 'offset map ID list');
-  }
+  if (!wdc2 && h.offsetMapIdCount > 0 && !byId) readOffsetMapIds(c, h, s);
   return s;
+}
+
+// DBCD replaces the ID list of a sparse section with its offset map ID list (they only differ
+// when the ID list is zero-filled).
+function readOffsetMapIds(c: Cursor, h: SectionHeader, s: SectionData): void {
+  const ids = c.i32s(h.offsetMapIdCount, 'offset map ID list');
+  if (s.ids && s.ids.length !== ids.length) {
+    throw new DbcError('BAD_HEADER', 'The ID list and the offset map ID list differ in length');
+  }
+  s.offsetMapIds = ids;
+  if (s.ids) s.ids = ids;
 }
 
 // Same test as DBCD: an encrypted section whose records are all zero is skipped when its first

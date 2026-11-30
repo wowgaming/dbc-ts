@@ -342,6 +342,14 @@ export function decodeModern(l: Db2Layout, given: TableSchema): ModernTable {
     const strings = relative ? allStrings : section.strings;
     const cache = relative ? stringCache : new Map<number, string>();
     const count = section.sparse ? section.sparse.length : section.header.recordCount;
+    // Inline IDs win over the offset map ID list, as in DBCD.
+    const ids = section.ids ?? (idField < 0 ? section.offsetMapIds : undefined);
+    if (count > 0 && !ids && idField < 0) {
+      throw new DbcError(
+        'SCHEMA_MISMATCH',
+        'No ID list in the file and no inline ID in the schema',
+      );
+    }
     const stringBase = l.recordCount * l.recordSize;
     for (let r = 0; r < count; r++) {
       const startBit = section.sparse ? section.sparse[r]!.start * 8 : r * l.recordSize * 8;
@@ -383,7 +391,7 @@ export function decodeModern(l: Db2Layout, given: TableSchema): ModernTable {
           bit += plan.bits;
         }
       }
-      const id = section.ids ? section.ids[r]! : Number(values[idField]![0]!) | 0;
+      const id = ids ? ids[r]! : Number(values[idField]![0]!) | 0;
       const row = new Uint8Array(rowSize);
       plans.forEach((plan, f) => {
         const column = plan.column;
@@ -400,7 +408,7 @@ export function decodeModern(l: Db2Layout, given: TableSchema): ModernTable {
       if (idList && idColumn) setRaw(row, idColumn.offset, idColumn.size, id);
       if (relationColumn) {
         const relation =
-          section.relations?.get(section.relationById ? section.offsetMapIds![r]! : r) ??
+          section.relations?.get(section.relationById ? (section.offsetMapIds?.[r] ?? id) : r) ??
           section.foreignKeys?.[id - l.minId] ??
           0;
         setRaw(row, relationColumn.offset, relationColumn.size, relation);

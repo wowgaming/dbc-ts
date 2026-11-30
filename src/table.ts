@@ -261,6 +261,8 @@ export class DbcTable {
       }));
       this.db2 = {
         ...header.db2,
+        // WDB3 has no flags field: its ID list is only found by reading the whole file.
+        flags: layout.flags,
         sparse: (layout.flags & 1) !== 0,
         sections,
         skippedRecords: sections.reduce((n, s) => n + (s.skipped ? s.recordCount : 0), 0),
